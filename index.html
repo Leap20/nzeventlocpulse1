@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auckland Trending Events Map by JOKO KRESNO</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: #0f172a;
+        }
+        .font-display { font-family: 'Space Grotesk', sans-serif; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* Map */
+        #map { height: 100%; width: 100%; z-index: 1; background: #0f172a; }
+        .leaflet-container { background: #0f172a !important; }
+        
+        /* Custom Markers */
+        .event-marker {
+            position: relative;
+            width: 48px;
+            height: 48px;
+        }
+        .event-marker-inner {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: white;
+            border: 3px solid white;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 0 4px rgba(255,255,255,0.1);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            position: relative;
+            z-index: 2;
+        }
+        .event-marker:hover .event-marker-inner {
+            transform: scale(1.2);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.5), 0 0 0 6px rgba(255,255,255,0.2);
+        }
+        .event-marker.pulse::before {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            border: 2px solid currentColor;
+            opacity: 0;
+            animation: markerPulse 2s ease-out infinite;
+        }
+        @keyframes markerPulse {
+            0% { transform: scale(0.8); opacity: 0.6; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        
+        /* Heatmap dots */
+        .heat-dot {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(20px);
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        /* Glass Cards */
+        .glass-dark {
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            transition: all 0.3s ease;
+        }
+        .glass-card:hover {
+            background: rgba(30, 41, 59, 0.8);
+            border-color: rgba(255, 255, 255, 0.12);
+            transform: translateY(-2px);
+        }
+
+        /* Trending Badge */
+        .trend-badge {
+            background: linear-gradient(135deg, #f59e0b, #ef4444);
+            animation: shimmer 2s infinite;
+        }
+        @keyframes shimmer {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Sidebar */
+        .sidebar {
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .sidebar.collapsed { transform: translateX(-100%); }
+
+        /* Live Indicator */
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            position: relative;
+        }
+        .live-dot::after {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            border: 2px solid #22c55e;
+            animation: livePulse 1.5s ease-out infinite;
+        }
+        @keyframes livePulse {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+
+        /* Social Platform Colors */
+        .platform-instagram { background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); }
+        .platform-facebook { background: #1877f2; }
+        .platform-twitter { background: #000000; border: 1px solid #333; }
+        .platform-tiktok { background: #000000; }
+        .platform-youtube { background: #ff0000; }
+
+        /* Event Card Image */
+        .event-img {
+            transition: transform 0.5s ease;
+        }
+        .glass-card:hover .event-img {
+            transform: scale(1.05);
+        }
+
+        /* Count Up Animation */
+        @keyframes countUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-count { animation: countUp 0.6s ease forwards; }
+
+        /* Toast Notification */
+        .toast {
+            animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Hashtag Style */
+        .hashtag {
+            transition: all 0.2s;
+        }
+        .hashtag:hover {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+        }
+
+        /* Loading Skeleton */
+        .skeleton {
+            background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+            background-size: 200% 100%;
+            animation: skeleton 1.5s infinite;
+        }
+        @keyframes skeleton {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* Detail Panel */
+        .detail-panel {
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .detail-panel.closed { transform: translateX(100%); }
+
+        /* Time Filter Active */
+        .time-filter.active {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        /* Sentiment Bar */
+        .sentiment-bar {
+            height: 4px;
+            border-radius: 2px;
+            background: #334155;
+            overflow: hidden;
+        }
+        .sentiment-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 1s ease;
+        }
+
+        /* Word Cloud Tag */
+        .word-tag {
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .word-tag:hover {
+            transform: scale(1.1);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden flex bg-slate-900 text-white">
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar w-[380px] bg-slate-900/95 border-r border-slate-800 flex flex-col h-full z-30 relative">
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-800 bg-gradient-to-r from-slate-900 to-slate-800">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
+                        <i class="fas fa-fire text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-display font-bold text-xl tracking-tight">Auckland Events By JOKO <span class="text-blue-400">Pulse</span></h1>
+                        <div class="flex items-center gap-1.5 mt-0.5">
+                            <div class="live-dot"></div>
+                            <span class="text-[10px] text-green-400 font-medium uppercase tracking-wider">Live Tracking</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="toggleSidebar" class="lg:hidden w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-400 transition-colors">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+            </div>
+
+            <!-- Time Filter -->
+            <div class="flex gap-1.5">
+                <button class="time-filter active flex-1 py-1.5 px-3 rounded-lg border border-slate-700 text-xs font-medium transition-all" data-time="live">Live</button>
+                <button class="time-filter flex-1 py-1.5 px-3 rounded-lg border border-slate-700 text-xs font-medium text-slate-400 hover:text-white transition-all" data-time="24h">24h</button>
+                <button class="time-filter flex-1 py-1.5 px-3 rounded-lg border border-slate-700 text-xs font-medium text-slate-400 hover:text-white transition-all" data-time="7d">7 Days</button>
+                <button class="time-filter flex-1 py-1.5 px-3 rounded-lg border border-slate-700 text-xs font-medium text-slate-400 hover:text-white transition-all" data-time="30d">30 Days</button>
+            </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="grid grid-cols-3 gap-px bg-slate-800">
+            <div class="bg-slate-900 p-3 text-center">
+                <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider mb-1">Events</div>
+                <div class="text-lg font-display font-bold text-white" id="statEvents">0</div>
+                <div class="text-[10px] text-green-400 flex items-center justify-center gap-1">
+                    <i class="fas fa-arrow-up"></i> 12%
+                </div>
+            </div>
+            <div class="bg-slate-900 p-3 text-center">
+                <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider mb-1">Mentions</div>
+                <div class="text-lg font-display font-bold text-blue-400" id="statMentions">0</div>
+                <div class="text-[10px] text-blue-400 flex items-center justify-center gap-1">
+                    <i class="fas fa-bolt"></i> Active
+                </div>
+            </div>
+            <div class="bg-slate-900 p-3 text-center">
+                <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider mb-1">Reach</div>
+                <div class="text-lg font-display font-bold text-purple-400" id="statReach">0</div>
+                <div class="text-[10px] text-purple-400 flex items-center justify-center gap-1">
+                    <i class="fas fa-users"></i> 2.4M
+                </div>
+            </div>
+        </div>
+
+        <!-- Scrollable Content -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            
+            <!-- Trending Now -->
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">🔥 Trending Now</h3>
+                    <span class="text-[10px] text-slate-500">Auto-refresh 30s</span>
+                </div>
+                <div id="trendingList" class="space-y-2">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+
+            <!-- Platform Filter -->
+            <div>
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Platform Filter</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button class="platform-filter active flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-800/50 hover:bg-slate-800 transition-all" data-platform="all">
+                        <i class="fas fa-layer-group text-slate-400"></i>
+                        <span class="text-xs font-medium">All Platforms</span>
+                    </button>
+                    <button class="platform-filter flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition-all" data-platform="instagram">
+                        <i class="fab fa-instagram text-pink-500"></i>
+                        <span class="text-xs font-medium">Instagram</span>
+                    </button>
+                    <button class="platform-filter flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition-all" data-platform="facebook">
+                        <i class="fab fa-facebook text-blue-500"></i>
+                        <span class="text-xs font-medium">Facebook</span>
+                    </button>
+                    <button class="platform-filter flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition-all" data-platform="twitter">
+                        <i class="fab fa-x-twitter text-white"></i>
+                        <span class="text-xs font-medium">Twitter/X</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Category Filter -->
+            <div>
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Event Category</h3>
+                <div class="flex flex-wrap gap-2">
+                    <button class="cat-filter active px-3 py-1.5 rounded-full text-xs font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30 transition-all" data-cat="all">All</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="music">🎵 Music</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="food">🍜 Food</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="sports">⚽ Sports</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="arts">🎨 Arts</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="nightlife">🌙 Nightlife</button>
+                    <button class="cat-filter px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 border border-slate-700 hover:border-slate-500 transition-all" data-cat="community">👥 Community</button>
+                </div>
+            </div>
+
+            <!-- Trending Hashtags -->
+            <div>
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Trending Hashtags</h3>
+                <div id="hashtagCloud" class="flex flex-wrap gap-2">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+
+            <!-- Sentiment Analysis -->
+            <div class="glass-card rounded-xl p-4">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Sentiment Analysis</h3>
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-green-400">Positive</span>
+                            <span class="text-slate-400">68%</span>
+                        </div>
+                        <div class="sentiment-bar">
+                            <div class="sentiment-fill bg-green-500" style="width: 68%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-yellow-400">Neutral</span>
+                            <span class="text-slate-400">24%</span>
+                        </div>
+                        <div class="sentiment-bar">
+                            <div class="sentiment-fill bg-yellow-500" style="width: 24%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-red-400">Negative</span>
+                            <span class="text-slate-400">8%</span>
+                        </div>
+                        <div class="sentiment-bar">
+                            <div class="sentiment-fill bg-red-500" style="width: 8%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Activity Chart -->
+            <div class="glass-card rounded-xl p-4">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Social Activity (24h)</h3>
+                <div class="h-32">
+                    <canvas id="activityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Top Contributors -->
+            <div>
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Top Contributors</h3>
+                <div id="contributorsList" class="space-y-2">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="p-4 border-t border-slate-800 bg-slate-900/50">
+            <button id="refreshData" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
+                <i class="fas fa-sync-alt"></i> Refresh Data
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 relative flex flex-col">
+        
+        <!-- Top Bar -->
+        <div class="absolute top-4 left-4 right-4 z-[400] flex justify-between items-start pointer-events-none">
+            
+            <!-- Toggle Sidebar -->
+            <button id="toggleSidebarBtn" class="pointer-events-auto glass-dark px-3 py-2.5 rounded-xl shadow-2xl hover:shadow-blue-500/10 transition-all text-white border border-slate-700">
+                <i class="fas fa-bars"></i>
+            </button>
+
+            <!-- Search & Controls -->
+            <div class="pointer-events-auto flex items-center gap-3">
+                <div class="glass-dark rounded-xl shadow-2xl p-1 flex items-center border border-slate-700">
+                    <i class="fas fa-search text-slate-400 ml-3 text-sm"></i>
+                    <input type="text" id="searchEvents" placeholder="Cari event, lokasi, hashtag..." 
+                        class="bg-transparent border-none text-sm text-white placeholder-slate-500 px-3 py-2 w-64 focus:outline-none focus:ring-0">
+                </div>
+                
+                <div class="glass-dark rounded-xl shadow-2xl p-1 flex items-center border border-slate-700">
+                    <button id="layerMarkers" class="layer-btn active px-3 py-2 rounded-lg text-xs font-medium bg-blue-500/20 text-blue-400 transition-all" data-layer="markers">
+                        <i class="fas fa-map-marker-alt mr-1"></i> Markers
+                    </button>
+                    <button id="layerHeatmap" class="layer-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all" data-layer="heatmap">
+                        <i class="fas fa-fire mr-1"></i> Heatmap
+                    </button>
+                    <button id="layerCluster" class="layer-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all" data-layer="cluster">
+                        <i class="fas fa-object-group mr-1"></i> Cluster
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="pointer-events-auto flex flex-col gap-2">
+                <div class="glass-dark rounded-xl shadow-2xl p-1.5 flex flex-col gap-1 border border-slate-700">
+                    <button id="zoomIn" class="w-9 h-9 flex items-center justify-center hover:bg-slate-700 rounded-lg text-slate-300 transition-colors">
+                        <i class="fas fa-plus text-xs"></i>
+                    </button>
+                    <button id="zoomOut" class="w-9 h-9 flex items-center justify-center hover:bg-slate-700 rounded-lg text-slate-300 transition-colors">
+                        <i class="fas fa-minus text-xs"></i>
+                    </button>
+                    <button id="locateMe" class="w-9 h-9 flex items-center justify-center hover:bg-slate-700 rounded-lg text-slate-300 transition-colors">
+                        <i class="fas fa-crosshairs text-xs"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div id="map"></div>
+
+        <!-- Event Detail Panel (Slide-over) -->
+        <div id="detailPanel" class="detail-panel closed absolute right-0 top-0 h-full w-[420px] bg-slate-900 shadow-2xl z-[500] overflow-y-auto border-l border-slate-800">
+            <!-- Header Image -->
+            <div class="relative h-56 overflow-hidden">
+                <img id="detailImage" src="" alt="Event" class="w-full h-full object-cover">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/50 to-transparent"></div>
+                <button id="closeDetail" class="absolute top-4 right-4 w-9 h-9 bg-black/40 backdrop-blur rounded-full flex items-center justify-center text-white hover:bg-black/60 transition-all border border-white/10">
+                    <i class="fas fa-times"></i>
+                </button>
+                <div class="absolute bottom-4 left-5 right-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span id="detailPlatform" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"></span>
+                        <span id="detailCategory" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/10 text-white border border-white/20"></span>
+                    </div>
+                    <h2 id="detailTitle" class="text-xl font-display font-bold text-white leading-tight"></h2>
+                    <div class="flex items-center gap-3 mt-2 text-xs text-slate-300">
+                        <span class="flex items-center gap-1"><i class="fas fa-map-marker-alt text-red-400"></i> <span id="detailLocation"></span></span>
+                        <span class="flex items-center gap-1"><i class="fas fa-clock text-blue-400"></i> <span id="detailTime"></span></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-5 space-y-5">
+                <!-- Engagement Stats -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-slate-800/50 rounded-lg p-3 text-center border border-slate-700">
+                        <i class="fas fa-heart text-pink-500 mb-1"></i>
+                        <div id="detailLikes" class="font-bold text-white"></div>
+                        <div class="text-[10px] text-slate-500">Likes</div>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-lg p-3 text-center border border-slate-700">
+                        <i class="fas fa-share text-blue-500 mb-1"></i>
+                        <div id="detailShares" class="font-bold text-white"></div>
+                        <div class="text-[10px] text-slate-500">Shares</div>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-lg p-3 text-center border border-slate-700">
+                        <i class="fas fa-comment text-green-500 mb-1"></i>
+                        <div id="detailComments" class="font-bold text-white"></div>
+                        <div class="text-[10px] text-slate-500">Comments</div>
+                    </div>
+                </div>
+
+                <!-- Description -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">About Event</h3>
+                    <p id="detailDesc" class="text-sm text-slate-300 leading-relaxed"></p>
+                </div>
+
+                <!-- Hashtags -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Related Hashtags</h3>
+                    <div id="detailHashtags" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Social Posts Preview -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Recent Posts</h3>
+                    <div id="detailPosts" class="space-y-3">
+                        <!-- Generated by JS -->
+                    </div>
+                </div>
+
+                <!-- AI Insight -->
+                <div class="bg-gradient-to-br from-blue-900/30 to-purple-900/30 p-4 rounded-xl border border-blue-500/20">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i class="fas fa-robot text-blue-400"></i>
+                        <h3 class="text-xs font-bold text-blue-400 uppercase tracking-wider">AI Insight</h3>
+                    </div>
+                    <p id="detailAI" class="text-xs text-blue-200/80 leading-relaxed"></p>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex gap-3">
+                    <button class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium transition-all text-sm shadow-lg shadow-blue-600/20">
+                        <i class="fas fa-external-link-alt mr-2"></i> View Source
+                    </button>
+                    <button class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-medium transition-all text-sm border border-slate-700">
+                        <i class="fas fa-bell mr-2"></i> Track Event
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar -->
+        <div class="absolute bottom-4 left-4 right-4 z-[400] pointer-events-none">
+            <div class="glass-dark rounded-xl shadow-2xl p-4 pointer-events-auto max-w-5xl mx-auto border border-slate-700">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-8">
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Hotspots Active</div>
+                            <div class="text-2xl font-display font-bold text-white" id="bottomHotspots">12</div>
+                        </div>
+                        <div class="w-px h-8 bg-slate-700"></div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Posts / Hour</div>
+                            <div class="text-2xl font-display font-bold text-blue-400" id="bottomPosts">847</div>
+                        </div>
+                        <div class="w-px h-8 bg-slate-700"></div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Trending Velocity</div>
+                            <div class="text-2xl font-display font-bold text-orange-400" id="bottomVelocity">+23%</div>
+                        </div>
+                        <div class="w-px h-8 bg-slate-700"></div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Peak Time</div>
+                            <div class="text-2xl font-display font-bold text-purple-400">8:00 PM</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="text-[10px] text-slate-500">Last Sync</div>
+                            <div class="text-xs text-slate-300 font-mono" id="lastSync">14:32:05</div>
+                        </div>
+                        <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Container -->
+        <div id="toastContainer" class="absolute top-20 right-4 z-[600] flex flex-col gap-2 pointer-events-none"></div>
+    </main>
+
+    <script>
+        // ==========================================
+        // MOCK DATA - GANTI DENGAN API BACKEND
+        // ==========================================
+        const aucklandLocations = [
+            { name: 'Auckland CBD', lat: -36.8485, lng: 174.7633 },
+            { name: 'Ponsonby', lat: -36.8552, lng: 174.7471 },
+            { name: 'Britomart', lat: -36.8442, lng: 174.7669 },
+            { name: 'Viaduct Harbour', lat: -36.8408, lng: 174.7602 },
+            { name: 'K Road', lat: -36.8578, lng: 174.7644 },
+            { name: 'Newmarket', lat: -36.8659, lng: 174.7772 },
+            { name: 'Parnell', lat: -36.8535, lng: 174.7777 },
+            { name: 'Mission Bay', lat: -36.8481, lng: 174.8335 },
+            { name: 'St Heliers', lat: -36.8500, lng: 174.8500 },
+            { name: 'Devonport', lat: -36.8300, lng: 174.8000 },
+            { name: 'Takapuna', lat: -36.7878, lng: 174.7702 },
+            { name: 'Waiheke Island', lat: -36.8014, lng: 175.1080 },
+            { name: 'Mt Eden', lat: -36.8775, lng: 174.7640 },
+            { name: 'Grey Lynn', lat: -36.8635, lng: 174.7350 },
+            { name: 'Kingsland', lat: -36.8700, lng: 174.7450 },
+            { name: 'Ellerslie', lat: -36.8920, lng: 174.8050 },
+            { name: 'Albany', lat: -36.7260, lng: 174.6980 },
+            { name: 'Manukau', lat: -36.9870, lng: 174.8820 },
+            { name: 'Howick', lat: -36.8940, lng: 174.9310 },
+            { name: 'Pakuranga', lat: -36.9000, lng: 174.8700 }
+        ];
+
+        const eventCategories = {
+            music: { icon: '🎵', color: '#8b5cf6', bg: 'bg-purple-500' },
+            food: { icon: '🍜', color: '#f59e0b', bg: 'bg-amber-500' },
+            sports: { icon: '⚽', color: '#22c55e', bg: 'bg-green-500' },
+            arts: { icon: '🎨', color: '#ec4899', bg: 'bg-pink-500' },
+            nightlife: { icon: '🌙', color: '#6366f1', bg: 'bg-indigo-500' },
+            community: { icon: '👥', color: '#14b8a6', bg: 'bg-teal-500' }
+        };
+
+        const platforms = {
+            instagram: { icon: 'fab fa-instagram', color: '#E4405F', class: 'platform-instagram' },
+            facebook: { icon: 'fab fa-facebook', color: '#1877F2', class: 'platform-facebook' },
+            twitter: { icon: 'fab fa-x-twitter', color: '#000000', class: 'platform-twitter' },
+            tiktok: { icon: 'fab fa-tiktok', color: '#000000', class: 'platform-tiktok' }
+        };
+
+        const trendingHashtags = [
+            '#AucklandNightlife', '#NZFood', '#AucklandMusic', '#WaihekeWeekend',
+            '#PonsonbyEats', '#Britomart', '#AucklandEvents', '#NZSummer',
+            '#MissionBay', '#KRoad', '#AucklandArt', '#TakapunaLife'
+        ];
+
+        function generateMockEvents(count) {
+            const events = [];
+            const titles = [
+                'Summer Music Festival 2026', 'Night Market @ Britomart', 'Auckland Art Week',
+                'Ponsonby Food Carnival', 'Harbour Bridge Run', 'Sunset Yoga Mission Bay',
+                'Craft Beer Festival', 'Indie Film Screening', 'Jazz in the Park',
+                'Vegan Food Fair', 'Street Art Tour', 'Sunset Cruise',
+                'Comedy Night K Road', 'Farmers Market', 'Beach Cleanup Day',
+                'Tech Meetup Auckland', 'Wine Tasting Waiheke', 'Fashion Show',
+                'Charity Run', 'Live Band Ponsonby'
+            ];
+
+            for (let i = 0; i < count; i++) {
+                const loc = aucklandLocations[Math.floor(Math.random() * aucklandLocations.length)];
+                const catKeys = Object.keys(eventCategories);
+                const cat = catKeys[Math.floor(Math.random() * catKeys.length)];
+                const platKeys = Object.keys(platforms);
+                const plat = platKeys[Math.floor(Math.random() * platKeys.length)];
+                
+                events.push({
+                    id: i,
+                    title: titles[Math.floor(Math.random() * titles.length)] + ` #${i+1}`,
+                    location: loc.name,
+                    lat: loc.lat + (Math.random() - 0.5) * 0.01,
+                    lng: loc.lng + (Math.random() - 0.5) * 0.01,
+                    category: cat,
+                    platform: plat,
+                    likes: Math.floor(Math.random() * 50000) + 1000,
+                    shares: Math.floor(Math.random() * 10000) + 100,
+                    comments: Math.floor(Math.random() * 5000) + 50,
+                    timestamp: new Date(Date.now() - Math.random() * 86400000 * 7),
+                    image: `https://images.unsplash.com/photo-${[
+                        '1492684223066-81342ee5ff30', '1514525253161-7a46d19cd819', '1533174072545-e8d4aa97edf9',
+                        '1516450360452-9312f5fb86c7', '1501281668745-7e9a7b8e9c57', '1470225620780-dba8ba36b745'
+                    ][Math.floor(Math.random() * 6)]}?w=800&q=80`,
+                    description: `Event trending di ${loc.name} yang sedang viral di social media. Banyak pengunjung membagikan momen seru mereka dengan hashtag terkait. Event ini menarik perhatian ribuan orang dan menjadi topik pembicaraan hangat di Auckland.`,
+                    hashtags: ['#' + loc.name.replace(/\s/g, ''), '#Auckland', '#' + cat + 'NZ', '#Trending'],
+                    isTrending: Math.random() > 0.7,
+                    velocity: Math.floor(Math.random() * 100),
+                    sentiment: Math.random() > 0.3 ? 'positive' : (Math.random() > 0.5 ? 'neutral' : 'negative'),
+                    posts: [
+                        { user: '@auckland_local', text: 'Seru banget event ini! 🔥', time: '2m ago', likes: 234 },
+                        { user: '@nz_explorer', text: 'Wajib datang ke sini!', time: '15m ago', likes: 567 },
+                        { user: '@foodie_akl', text: 'Makanannya enak semua 😍', time: '1h ago', likes: 890 }
+                    ]
+                });
+            }
+            return events.sort((a, b) => b.likes - a.likes);
+        }
+
+        let allEvents = generateMockEvents(80);
+        let map, markerCluster;
+        let currentLayer = 'markers';
+        let activeFilters = {
+            platform: 'all',
+            category: 'all',
+            time: 'live'
+        };
+
+        // ==========================================
+        // INIT MAP
+        // ==========================================
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([-36.8485, 174.7633], 12);
+
+            // Dark theme tiles
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap',
+                subdomains: 'abcd',
+                maxZoom: 20
+            }).addTo(map);
+
+            markerCluster = L.markerClusterGroup({
+                spiderfyOnMaxZoom: true,
+                showCoverageOnHover: false,
+                zoomToBoundsOnClick: true,
+                maxClusterRadius: 60,
+                iconCreateFunction: function(cluster) {
+                    const count = cluster.getChildCount();
+                    let size = 40;
+                    let color = 'bg-blue-500';
+                    if (count > 20) { size = 50; color = 'bg-purple-500'; }
+                    if (count > 50) { size = 60; color = 'bg-pink-500'; }
+                    
+                    return L.divIcon({
+                        html: `<div class="${color} rounded-full flex items-center justify-center text-white font-bold shadow-lg shadow-purple-500/30 border-2 border-white/20" style="width:${size}px;height:${size}px;font-size:${size/3}px">${count}</div>`,
+                        className: 'marker-cluster',
+                        iconSize: L.point(size, size)
+                    });
+                }
+            });
+
+            renderMarkers();
+            initChart();
+            renderTrending();
+            renderHashtags();
+            renderContributors();
+            animateStats();
+        }
+
+        // ==========================================
+        // RENDER MARKERS
+        // ==========================================
+        function renderMarkers() {
+            markerCluster.clearLayers();
+            
+            const filtered = allEvents.filter(e => {
+                const platMatch = activeFilters.platform === 'all' || e.platform === activeFilters.platform;
+                const catMatch = activeFilters.category === 'all' || e.category === activeFilters.category;
+                return platMatch && catMatch;
+            });
+
+            filtered.forEach(event => {
+                const cat = eventCategories[event.category];
+                const plat = platforms[event.platform];
+                
+                const icon = L.divIcon({
+                    className: 'custom-event-marker',
+                    html: `
+                        <div class="event-marker ${event.isTrending ? 'pulse' : ''}" style="color: ${cat.color}">
+                            <div class="event-marker-inner" style="background: ${cat.color}">
+                                ${cat.icon}
+                            </div>
+                        </div>
+                    `,
+                    iconSize: [48, 48],
+                    iconAnchor: [24, 24]
+                });
+
+                const marker = L.marker([event.lat, event.lng], { icon })
+                    .bindPopup(`
+                        <div class="p-2 min-w-[200px]">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="text-lg">${cat.icon}</span>
+                                <span class="font-bold text-sm">${event.title.substring(0, 30)}...</span>
+                            </div>
+                            <div class="text-xs text-slate-500 mb-1">${event.location}</div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="text-pink-500"><i class="fas fa-heart"></i> ${formatNumber(event.likes)}</span>
+                                <span class="text-blue-500"><i class="fas fa-share"></i> ${formatNumber(event.shares)}</span>
+                            </div>
+                        </div>
+                    `, { className: 'custom-popup' })
+                    .on('click', () => showDetail(event));
+                
+                markerCluster.addLayer(marker);
+            });
+
+            map.addLayer(markerCluster);
+            updateStats(filtered);
+        }
+
+        // ==========================================
+        // SHOW DETAIL PANEL
+        // ==========================================
+        function showDetail(event) {
+            const panel = document.getElementById('detailPanel');
+            const cat = eventCategories[event.category];
+            const plat = platforms[event.platform];
+
+            document.getElementById('detailImage').src = event.image;
+            document.getElementById('detailTitle').textContent = event.title;
+            document.getElementById('detailLocation').textContent = event.location;
+            document.getElementById('detailTime').textContent = timeAgo(event.timestamp);
+            document.getElementById('detailDesc').textContent = event.description;
+            document.getElementById('detailLikes').textContent = formatNumber(event.likes);
+            document.getElementById('detailShares').textContent = formatNumber(event.shares);
+            document.getElementById('detailComments').textContent = formatNumber(event.comments);
+
+            const platBadge = document.getElementById('detailPlatform');
+            platBadge.className = `px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider text-white ${plat.class}`;
+            platBadge.innerHTML = `<i class="${plat.icon} mr-1"></i> ${event.platform}`;
+
+            document.getElementById('detailCategory').textContent = event.category;
+
+            // Hashtags
+            const hashContainer = document.getElementById('detailHashtags');
+            hashContainer.innerHTML = event.hashtags.map(h => 
+                `<span class="hashtag px-2 py-1 rounded-lg bg-slate-800 text-xs text-blue-400 border border-slate-700 cursor-pointer">${h}</span>`
+            ).join('');
+
+            // Posts
+            const postsContainer = document.getElementById('detailPosts');
+            postsContainer.innerHTML = event.posts.map(post => `
+                <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-blue-400">${post.user}</span>
+                        <span class="text-[10px] text-slate-500">${post.time}</span>
+                    </div>
+                    <p class="text-xs text-slate-300 mb-2">${post.text}</p>
+                    <div class="flex items-center gap-3 text-[10px] text-slate-500">
+                        <span class="flex items-center gap-1"><i class="fas fa-heart text-pink-500"></i> ${post.likes}</span>
+                        <span class="flex items-center gap-1"><i class="fas fa-reply"></i> Reply</span>
+                    </div>
+                </div>
+            `).join('');
+
+            // AI Insight
+            document.getElementById('detailAI').textContent = 
+                `Event ini menunjukkan engagement rate ${event.velocity > 70 ? 'sangat tinggi' : 'tinggi'} dengan ${formatNumber(event.likes)} likes dalam 24 jam terakhir. 
+                Sentimen dominan: ${event.sentiment}. Prediksi: event akan mencapai peak popularity dalam ${Math.floor(Math.random() * 4) + 2} jam ke depan. 
+                Rekomendasi: Monitor hashtag ${event.hashtags[0]} untuk update real-time.`;
+
+            panel.classList.remove('closed');
+        }
+
+        // ==========================================
+        // RENDER SIDEBAR COMPONENTS
+        // ==========================================
+        function renderTrending() {
+            const container = document.getElementById('trendingList');
+            const trending = allEvents.filter(e => e.isTrending).slice(0, 5);
+            
+            container.innerHTML = trending.map((event, i) => {
+                const cat = eventCategories[event.category];
+                return `
+                    <div class="glass-card rounded-lg p-3 cursor-pointer group" onclick="flyToEvent(${event.id})">
+                        <div class="flex items-start gap-3">
+                            <div class="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0">
+                                <img src="${event.image}" class="w-full h-full object-cover event-img" alt="">
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5 mb-1">
+                                    ${i < 3 ? '<span class="trend-badge text-[9px] font-bold text-white px-1.5 py-0.5 rounded">HOT</span>' : ''}
+                                    <span class="text-[10px] text-slate-500">${timeAgo(event.timestamp)}</span>
+                                </div>
+                                <h4 class="text-xs font-semibold text-white truncate group-hover:text-blue-400 transition-colors">${event.title}</h4>
+                                <div class="flex items-center gap-3 mt-1.5">
+                                    <span class="text-[10px] text-slate-400 flex items-center gap-1">
+                                        <i class="${platforms[event.platform].icon}" style="color: ${platforms[event.platform].color}"></i>
+                                        ${formatNumber(event.likes)}
+                                    </span>
+                                    <span class="text-[10px] text-slate-400 flex items-center gap-1">
+                                        <i class="fas fa-map-marker-alt text-red-400"></i>
+                                        ${event.location}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHashtags() {
+            const container = document.getElementById('hashtagCloud');
+            container.innerHTML = trendingHashtags.map((tag, i) => {
+                const sizes = ['text-xs', 'text-sm', 'text-base', 'text-lg'];
+                const size = sizes[Math.floor(Math.random() * sizes.length)];
+                const opacity = 0.5 + Math.random() * 0.5;
+                return `<span class="word-tag ${size} font-medium text-blue-400/80 hover:text-blue-300" style="opacity: ${opacity}">${tag}</span>`;
+            }).join('');
+        }
+
+        function renderContributors() {
+            const container = document.getElementById('contributorsList');
+            const contributors = [
+                { name: '@auckland_eats', posts: 234, avatar: 'https://i.pravatar.cc/150?img=1' },
+                { name: '@nz_events', posts: 189, avatar: 'https://i.pravatar.cc/150?img=2' },
+                { name: '@kiwi_nights', posts: 156, avatar: 'https://i.pravatar.cc/150?img=3' },
+                { name: '@akl_culture', posts: 134, avatar: 'https://i.pravatar.cc/150?img=4' },
+                { name: '@waiheke_weekend', posts: 112, avatar: 'https://i.pravatar.cc/150?img=5' }
+            ];
+
+            container.innerHTML = contributors.map(c => `
+                <div class="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-800/50 transition-colors cursor-pointer">
+                    <img src="${c.avatar}" class="w-8 h-8 rounded-full border border-slate-700" alt="">
+                    <div class="flex-1">
+                        <div class="text-xs font-medium text-white">${c.name}</div>
+                        <div class="text-[10px] text-slate-500">${c.posts} posts this week</div>
+                    </div>
+                    <div class="text-xs font-bold text-blue-400">#${contributors.indexOf(c) + 1}</div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // CHART
+        // ==========================================
+        function initChart() {
+            const ctx = document.getElementById('activityChart').getContext('2d');
+            
+            // Generate hourly data
+            const hours = Array.from({length: 24}, (_, i) => `${i}:00`);
+            const data = hours.map(() => Math.floor(Math.random() * 500) + 100);
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: hours,
+                    datasets: [{
+                        label: 'Posts',
+                        data: data,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { display: false, min: 0 },
+                        x: { 
+                            grid: { display: false, color: '#334155' },
+                            ticks: { 
+                                color: '#64748b', 
+                                font: { size: 9 },
+                                maxTicksLimit: 8
+                            }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // STATS & ANIMATION
+        // ==========================================
+        function animateStats() {
+            animateValue('statEvents', 0, allEvents.length, 1000);
+            animateValue('statMentions', 0, allEvents.reduce((a, b) => a + b.likes, 0), 1500);
+            animateValue('statReach', 0, 2400000, 2000);
+        }
+
+        function updateStats(filtered) {
+            const totalLikes = filtered.reduce((a, b) => a + b.likes, 0);
+            document.getElementById('bottomPosts').textContent = Math.floor(totalLikes / 1000);
+            document.getElementById('bottomHotspots').textContent = filtered.length;
+            document.getElementById('bottomVelocity').textContent = '+' + Math.floor(Math.random() * 30 + 10) + '%';
+        }
+
+        function animateValue(id, start, end, duration) {
+            const obj = document.getElementById(id);
+            const range = end - start;
+            const minTimer = 50;
+            let stepTime = Math.abs(Math.floor(duration / range));
+            stepTime = Math.max(stepTime, minTimer);
+            
+            let startTime = new Date().getTime();
+            let endTime = startTime + duration;
+            let timer;
+            
+            function run() {
+                let now = new Date().getTime();
+                let remaining = Math.max((endTime - now) / duration, 0);
+                let value = Math.round(end - (remaining * range));
+                obj.textContent = formatNumber(value);
+                if (value == end) clearInterval(timer);
+            }
+            
+            timer = setInterval(run, stepTime);
+            run();
+        }
+
+        // ==========================================
+        // UTILITIES
+        // ==========================================
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num.toString();
+        }
+
+        function timeAgo(date) {
+            const seconds = Math.floor((new Date() - date) / 1000);
+            if (seconds < 60) return 'Just now';
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes}m ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours}h ago`;
+            return `${Math.floor(hours / 24)}d ago`;
+        }
+
+        function flyToEvent(id) {
+            const event = allEvents.find(e => e.id === id);
+            if (event) {
+                map.flyTo([event.lat, event.lng], 16, { duration: 1.5 });
+                showDetail(event);
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-blue-600',
+                success: 'bg-green-600',
+                warning: 'bg-amber-600'
+            };
+            
+            toast.className = `toast ${colors[type]} text-white px-4 py-3 rounded-lg shadow-xl text-sm font-medium pointer-events-auto flex items-center gap-2`;
+            toast.innerHTML = `<i class="fas fa-info-circle"></i> ${message}`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // EVENT LISTENERS
+        // ==========================================
+        
+        // Toggle Sidebar
+        document.getElementById('toggleSidebarBtn').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+        });
+
+        // Close Detail
+        document.getElementById('closeDetail').addEventListener('click', () => {
+            document.getElementById('detailPanel').classList.add('closed');
+        });
+
+        // Platform Filter
+        document.querySelectorAll('.platform-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.platform-filter').forEach(b => {
+                    b.classList.remove('active', 'bg-slate-800/50');
+                    b.classList.add('hover:bg-slate-800');
+                });
+                btn.classList.add('active', 'bg-slate-800/50');
+                btn.classList.remove('hover:bg-slate-800');
+                activeFilters.platform = btn.dataset.platform;
+                renderMarkers();
+                showToast(`Filtered by ${btn.dataset.platform}`, 'info');
+            });
+        });
+
+        // Category Filter
+        document.querySelectorAll('.cat-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.cat-filter').forEach(b => {
+                    b.classList.remove('active', 'bg-blue-500/20', 'text-blue-400', 'border-blue-500/30');
+                    b.classList.add('text-slate-400', 'border-slate-700');
+                });
+                btn.classList.add('active', 'bg-blue-500/20', 'text-blue-400', 'border-blue-500/30');
+                btn.classList.remove('text-slate-400', 'border-slate-700');
+                activeFilters.category = btn.dataset.cat;
+                renderMarkers();
+            });
+        });
+
+        // Time Filter
+        document.querySelectorAll('.time-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.time-filter').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeFilters.time = btn.dataset.time;
+                showToast(`Time range: ${btn.textContent}`, 'info');
+            });
+        });
+
+        // Layer Toggle
+        document.querySelectorAll('.layer-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.layer-btn').forEach(b => {
+                    b.classList.remove('active', 'bg-blue-500/20', 'text-blue-400');
+                    b.classList.add('text-slate-400');
+                });
+                btn.classList.add('active', 'bg-blue-500/20', 'text-blue-400');
+                btn.classList.remove('text-slate-400');
+                currentLayer = btn.dataset.layer;
+            });
+        });
+
+        // Search
+        document.getElementById('searchEvents').addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            if (term.length < 2) return;
+            
+            const found = allEvents.find(ev => 
+                ev.title.toLowerCase().includes(term) || 
+                ev.location.toLowerCase().includes(term) ||
+                ev.hashtags.some(h => h.toLowerCase().includes(term))
+            );
+            
+            if (found) flyToEvent(found.id);
+        });
+
+        // Zoom Controls
+        document.getElementById('zoomIn').addEventListener('click', () => map.zoomIn());
+        document.getElementById('zoomOut').addEventListener('click', () => map.zoomOut());
+        document.getElementById('locateMe').addEventListener('click', () => {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(pos => {
+                    map.flyTo([pos.coords.latitude, pos.coords.longitude], 15);
+                });
+            }
+        });
+
+        // Refresh
+        document.getElementById('refreshData').addEventListener('click', () => {
+            const btn = document.getElementById('refreshData');
+            const icon = btn.querySelector('i');
+            icon.classList.add('fa-spin');
+            
+            // Simulate fetch
+            setTimeout(() => {
+                icon.classList.remove('fa-spin');
+                allEvents = generateMockEvents(80);
+                renderMarkers();
+                renderTrending();
+                animateStats();
+                document.getElementById('lastSync').textContent = new Date().toLocaleTimeString();
+                showToast('Data refreshed successfully!', 'success');
+            }, 1200);
+        });
+
+        // Auto-refresh simulation
+        setInterval(() => {
+            // Randomly update some stats
+            const randomEvent = allEvents[Math.floor(Math.random() * allEvents.length)];
+            randomEvent.likes += Math.floor(Math.random() * 100);
+            document.getElementById('lastSync').textContent = new Date().toLocaleTimeString();
+        }, 30000);
+
+        // Init
+        initMap();
+
+        // Expose flyToEvent globally
+        window.flyToEvent = flyToEvent;
+    </script>
+</body>
+</html>
